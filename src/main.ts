@@ -5,6 +5,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { exec } from 'child_process'
 import { startAgent, sendMessage } from './agent.js'
+import { getIPCServer, type ExtensionRequest, type ExtensionResponse } from './ipc-server.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const projectRoot = path.join(__dirname, '..')
@@ -97,8 +98,11 @@ export function getLocation(): Promise<{ lat: number; lng: number }> {
 
 // IPC handlers
 ipcMain.handle('start-agent', async () => {
+  const ipcServer = getIPCServer()
   const log = (text: string) => {
     mainWindow?.webContents.send('agent-output', text)
+    // Also broadcast to extension clients
+    ipcServer.broadcastAgentOutput(text)
   }
   await startAgent(log, getLocation, requestToolPermission, pickPhoto)
   return 'started'
@@ -109,7 +113,7 @@ ipcMain.handle('send-message', async (_event, message: string) => {
   return 'sent'
 })
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Allow geolocation permission
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
     if (permission === 'geolocation') {
@@ -118,6 +122,24 @@ app.whenReady().then(() => {
       callback(false)
     }
   })
+
+  // Initialize IPC server for Chrome extension communication
+  const ipcServer = getIPCServer()
+  try {
+    await ipcServer.start()
+
+    // Handle messages from extension
+    ipcServer.onMessage((message: ExtensionRequest, respond: (response: ExtensionResponse) => void) => {
+      if (message.type === 'agent-message' && message.payload?.text) {
+        sendMessage(message.payload.text)
+        respond({ requestId: message.requestId, success: true })
+      } else {
+        respond({ requestId: message.requestId, success: false, error: 'Unknown message type' })
+      }
+    })
+  } catch (err) {
+    console.error('Failed to start IPC server:', err)
+  }
 
   createWindow()
 
@@ -143,6 +165,8 @@ app.on('window-all-closed', () => {
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll()
+  // Clean up IPC server
+  getIPCServer().stop()
 })
 
 app.on('activate', () => {

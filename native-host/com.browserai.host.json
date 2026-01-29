@@ -1,0 +1,7 @@
+{
+  "name": "com.browserai.host",
+  "description": "Browser-AI Native Messaging Host",
+  "path": "/PLACEHOLDER/native-host/host.sh",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://EXTENSION_ID/"]
+}
