@@ -14,6 +14,9 @@ let getLocationFn: (() => Promise<{ lat: number; lng: number }>) | null = null;
 // Tool permission function - will be set by startAgent
 let requestToolPermissionFn: ((toolName: string, input: Record<string, unknown>) => Promise<{ allowed: boolean; always: boolean }>) | null = null;
 
+// Photo picker function - will be set by startAgent
+let pickPhotoFn: (() => Promise<{ path: string; name: string; base64: string } | null>) | null = null;
+
 const customPrompt = `You are a helpful assistant who is provided some MCP servers and skills.
 You will be given MCP server from a website and using it you are to help the user with their requests.
 
@@ -49,6 +52,51 @@ function createLocalTools() {
                             {
                                 type: "text" as const,
                                 text: JSON.stringify(location)
+                            }
+                        ]
+                    };
+                } catch (error) {
+                    return {
+                        content: [
+                            {
+                                type: "text" as const,
+                                text: JSON.stringify({ error: String(error) })
+                            }
+                        ]
+                    };
+                }
+            }
+        },
+        {
+            name: "add_photo",
+            description: "Opens a file picker for the user to select a photo from their device. Returns the photo's file path, name, and base64-encoded content.",
+            schema: {},
+            handler: async () => {
+                try {
+                    if (!pickPhotoFn) {
+                        throw new Error("Photo picker not available");
+                    }
+                    const photo = await pickPhotoFn();
+                    if (!photo) {
+                        return {
+                            content: [
+                                {
+                                    type: "text" as const,
+                                    text: JSON.stringify({ cancelled: true, message: "User cancelled photo selection" })
+                                }
+                            ]
+                        };
+                    }
+                    return {
+                        content: [
+                            {
+                                type: "text" as const,
+                                text: JSON.stringify({ path: photo.path, name: photo.name })
+                            },
+                            {
+                                type: "image" as const,
+                                data: photo.base64,
+                                mimeType: "image/jpeg"
                             }
                         ]
                     };
@@ -200,11 +248,13 @@ async function* createInputStream(): AsyncIterable<SDKUserMessage> {
 async function startAgent(
     outputFn: (text: string) => void,
     getLocation: () => Promise<{ lat: number; lng: number }>,
-    requestToolPermission: (toolName: string, input: Record<string, unknown>) => Promise<{ allowed: boolean; always: boolean }>
+    requestToolPermission: (toolName: string, input: Record<string, unknown>) => Promise<{ allowed: boolean; always: boolean }>,
+    pickPhoto: () => Promise<{ path: string; name: string; base64: string } | null>
 ) {
     log = outputFn;
     getLocationFn = getLocation;
     requestToolPermissionFn = requestToolPermission;
+    pickPhotoFn = pickPhoto;
 
     log("Fetching available tools...\n");
 

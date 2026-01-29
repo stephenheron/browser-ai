@@ -1,5 +1,6 @@
 import 'dotenv/config'
-import { app, BrowserWindow, ipcMain, globalShortcut, session } from 'electron'
+import { app, BrowserWindow, ipcMain, globalShortcut, session, dialog } from 'electron'
+import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { exec } from 'child_process'
@@ -42,6 +43,32 @@ export function requestToolPermission(
   })
 }
 
+// Open file picker for photos
+export async function pickPhoto(): Promise<{ path: string; name: string; base64: string } | null> {
+  if (!mainWindow) {
+    return null
+  }
+
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Select a photo',
+    filters: [
+      { name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'] }
+    ],
+    properties: ['openFile']
+  })
+
+  if (result.canceled || result.filePaths.length === 0) {
+    return null
+  }
+
+  const filePath = result.filePaths[0]
+  const fileName = path.basename(filePath)
+  const fileBuffer = fs.readFileSync(filePath)
+  const base64 = fileBuffer.toString('base64')
+
+  return { path: filePath, name: fileName, base64 }
+}
+
 // Get location from renderer's Geolocation API
 export function getLocation(): Promise<{ lat: number; lng: number }> {
   return new Promise((resolve, reject) => {
@@ -73,7 +100,7 @@ ipcMain.handle('start-agent', async () => {
   const log = (text: string) => {
     mainWindow?.webContents.send('agent-output', text)
   }
-  await startAgent(log, getLocation, requestToolPermission)
+  await startAgent(log, getLocation, requestToolPermission, pickPhoto)
   return 'started'
 })
 
