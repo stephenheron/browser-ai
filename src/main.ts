@@ -12,6 +12,25 @@ const projectRoot = path.join(__dirname, '..')
 
 let mainWindow: BrowserWindow | null = null
 
+function bringMainWindowToFront(forceOnTop = false) {
+  if (!mainWindow) {
+    return
+  }
+
+  if (mainWindow.isMinimized()) {
+    mainWindow.restore()
+  }
+
+  if (forceOnTop) {
+    mainWindow.setAlwaysOnTop(true, 'pop-up-menu')
+  }
+
+  mainWindow.show()
+  mainWindow.focus()
+  mainWindow.moveTop()
+  app.focus({ steal: true })
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 900,
@@ -36,10 +55,16 @@ export function requestToolPermission(
       return
     }
 
+    const wasAlwaysOnTop = mainWindow.isAlwaysOnTop()
+
     ipcMain.once('tool-permission-result', (_event, result) => {
+      if (mainWindow && !wasAlwaysOnTop) {
+        mainWindow.setAlwaysOnTop(false)
+      }
       resolve(result)
     })
 
+    bringMainWindowToFront(true)
     mainWindow.webContents.send('request-tool-permission', { toolName, input })
   })
 }

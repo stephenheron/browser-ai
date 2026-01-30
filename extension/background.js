@@ -48,6 +48,9 @@ function connect() {
 
       // This is a push message from Electron
       notifyPushListeners(message);
+      chrome.runtime.sendMessage(message).catch(() => {
+        // Popup or listeners may not be open, ignore
+      });
     });
 
     port.onDisconnect.addListener(() => {
@@ -192,6 +195,30 @@ function getStatus() {
   return connectionStatus;
 }
 
+function initSidePanelBehavior() {
+  if (!chrome.sidePanel || !chrome.sidePanel.setPanelBehavior) {
+    return;
+  }
+
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch((err) => {
+    console.warn('[Browser-AI] Failed to set side panel behavior:', err);
+  });
+}
+
+function registerSidePanelAction() {
+  if (!chrome.action || !chrome.sidePanel || !chrome.sidePanel.open) {
+    return;
+  }
+
+  chrome.action.onClicked.addListener((tab) => {
+    const windowId = tab?.windowId;
+    const openOptions = windowId ? { windowId } : {};
+    chrome.sidePanel.open(openOptions).catch((err) => {
+      console.warn('[Browser-AI] Failed to open side panel:', err);
+    });
+  });
+}
+
 // Handle messages from popup or content scripts
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   console.log('[Browser-AI] Internal message:', request);
@@ -223,6 +250,55 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         .catch((err) => sendResponse({ success: false, error: err.message }));
       return true; // Keep channel open for async response
 
+    case 'openSidePanel': {
+      if (!chrome.sidePanel || !chrome.sidePanel.open) {
+        sendResponse({ success: false, error: 'sidePanel API unavailable' });
+        break;
+      }
+
+      const tabId = sender?.tab?.id;
+      if (!tabId) {
+        sendResponse({ success: false, error: 'No tab context for side panel' });
+        break;
+      }
+
+      chrome.sidePanel.setOptions({
+        tabId,
+        path: 'sidepanel.html',
+        enabled: true
+      }).then(() => chrome.sidePanel.open({ tabId }))
+        .then(() => sendResponse({ success: true }))
+        .catch((err) => sendResponse({ success: false, error: err.message }));
+      return true;
+    }
+
+    case 'setBadge': {
+      const tabId = sender?.tab?.id;
+      if (!tabId) {
+        sendResponse({ success: false, error: 'No tab context' });
+        break;
+      }
+
+      const { text, color } = request;
+      Promise.all([
+        chrome.action.setBadgeText({ text: text || '', tabId }),
+        chrome.action.setBadgeBackgroundColor({ color: color || '#007bff', tabId })
+      ])
+        .then(() => {
+          // Also enable side panel for this tab so one click opens it
+          if (chrome.sidePanel) {
+            return chrome.sidePanel.setOptions({
+              tabId,
+              path: 'sidepanel.html',
+              enabled: true
+            });
+          }
+        })
+        .then(() => sendResponse({ success: true }))
+        .catch((err) => sendResponse({ success: false, error: err.message }));
+      return true;
+    }
+
     case 'subscribePush':
       // Note: Service workers can't maintain long-lived connections to popup
       // The popup should poll or reconnect to get updates
@@ -238,5 +314,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
 // Auto-connect on startup
 connect();
+initSidePanelBehavior();
+registerSidePanelAction();
 
 console.log('[Browser-AI] Background service worker started');
