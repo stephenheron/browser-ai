@@ -11,6 +11,37 @@ let port = null;
 let connectionStatus = 'disconnected';
 let messageCallbacks = new Map(); // requestId -> callback
 let pushMessageListeners = new Set(); // listeners for push messages
+let cachedAvailableTools = [];
+
+function requestAvailableToolsFromNative() {
+  return sendMessage({
+    type: 'get-tools',
+    requestId: generateRequestId()
+  });
+}
+
+function refreshAvailableTools() {
+  if (!port || connectionStatus !== 'connected') {
+    return;
+  }
+
+  requestAvailableToolsFromNative().then((response) => {
+    const tools = Array.isArray(response.data) ? response.data : [];
+    cachedAvailableTools = tools;
+
+    const updateMessage = {
+      type: 'available-tools',
+      data: tools
+    };
+
+    notifyPushListeners(updateMessage);
+    chrome.runtime.sendMessage(updateMessage).catch(() => {
+      // Popup or listeners may not be open, ignore
+    });
+  }).catch((err) => {
+    console.warn('[Browser-AI] Failed to refresh available tools:', err);
+  });
+}
 
 /**
  * Connect to the native host
@@ -43,6 +74,7 @@ function connect() {
         connectionStatus = 'connected';
         console.log('[Browser-AI] Connected to Electron app');
         notifyStatusChange();
+        refreshAvailableTools();
         return;
       }
 
@@ -59,6 +91,7 @@ function connect() {
 
       port = null;
       connectionStatus = 'disconnected';
+      cachedAvailableTools = [];
       notifyStatusChange();
 
       // Reject any pending callbacks
@@ -237,6 +270,20 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     case 'getStatus':
       sendResponse({ status: connectionStatus });
       break;
+
+    case 'getAvailableTools':
+      if (cachedAvailableTools.length > 0) {
+        sendResponse({ success: true, data: cachedAvailableTools });
+        break;
+      }
+
+      requestAvailableToolsFromNative()
+        .then((response) => {
+          cachedAvailableTools = Array.isArray(response.data) ? response.data : [];
+          sendResponse({ success: true, data: cachedAvailableTools });
+        })
+        .catch((err) => sendResponse({ success: false, error: err.message }));
+      return true;
 
     case 'ping':
       ping()

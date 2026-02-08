@@ -4,7 +4,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { exec } from 'child_process'
-import { startAgent, sendMessage } from './agent.js'
+import { getAvailableTools, startAgent, sendMessage } from './agent.js'
 import { getIPCServer, type ExtensionRequest, type ExtensionResponse } from './ipc-server.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -158,6 +158,8 @@ app.whenReady().then(async () => {
       if (message.type === 'agent-message' && message.payload?.text) {
         sendMessage(message.payload.text)
         respond({ requestId: message.requestId, success: true })
+      } else if (message.type === 'get-tools') {
+        respond({ requestId: message.requestId, success: true, data: getAvailableTools() })
       } else {
         respond({ requestId: message.requestId, success: false, error: 'Unknown message type' })
       }

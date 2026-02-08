@@ -6,7 +6,7 @@ const SOCKET_PATH = '/tmp/browser-ai.sock'
 
 // Message types from extension
 export interface ExtensionRequest {
-  type: 'agent-message' | 'ping'
+  type: 'agent-message' | 'ping' | 'get-tools'
   payload?: { text: string }
   requestId: string
 }

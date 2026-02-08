@@ -1,6 +1,7 @@
 import { createSdkMcpServer, query, tool, type SDKUserMessage, type PermissionResult } from "@anthropic-ai/claude-agent-sdk";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { randomUUID } from "node:crypto";
 
 // Track which tools have been approved for this session
 const approvedTools = new Set<string>();
@@ -27,6 +28,8 @@ interface ToolInfo {
     description: string;
     server: string;
 }
+
+let availableTools: ToolInfo[] = [];
 
 interface HttpMcpServer {
     type: "http";
@@ -207,7 +210,7 @@ async function promptForToolPermission(
 // Queue to coordinate messages
 const messageQueue: { resolve: (msg: SDKUserMessage) => void }[] = [];
 let pendingInput: SDKUserMessage | null = null;
-let currentSessionId = "";
+let currentSessionId: SDKUserMessage["session_id"] = randomUUID() as SDKUserMessage["session_id"];
 
 function enqueueMessage(text: string) {
     const msg: SDKUserMessage = {
@@ -251,6 +254,10 @@ async function startAgent(
     requestToolPermission: (toolName: string, input: Record<string, unknown>) => Promise<{ allowed: boolean; always: boolean }>,
     pickPhoto: () => Promise<{ path: string; name: string; base64: string } | null>
 ) {
+    currentSessionId = randomUUID() as SDKUserMessage["session_id"];
+    pendingInput = null;
+    messageQueue.length = 0;
+
     log = outputFn;
     getLocationFn = getLocation;
     requestToolPermissionFn = requestToolPermission;
@@ -269,6 +276,7 @@ async function startAgent(
     };
 
     const tools = await fetchToolDescriptions(mcpServerConfigs, localToolDefinitions);
+    availableTools = tools;
 
     log("Available tools:\n");
     log("─".repeat(60) + "\n");
@@ -282,6 +290,9 @@ async function startAgent(
     }
 
     for (const [server, serverTools] of toolsByServer) {
+        if (server === "local_tools") {
+            continue;
+        }
         log(`\n[${server}]\n`);
         for (const t of serverTools) {
             log(`  • ${t.name}\n`);
@@ -345,4 +356,8 @@ function sendMessage(text: string) {
     enqueueMessage(text);
 }
 
-export { startAgent, sendMessage };
+function getAvailableTools(): ToolInfo[] {
+    return availableTools.filter((tool) => tool.server !== "local_tools");
+}
+
+export { startAgent, sendMessage, getAvailableTools };

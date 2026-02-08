@@ -64,12 +64,10 @@
       50% { opacity: 0.5; }
     }
     .actions {
-      display: flex;
-      gap: 8px;
+      display: block;
       margin-bottom: 16px;
     }
     button {
-      flex: 1;
       padding: 10px 16px;
       border: none;
       border-radius: 6px;
@@ -121,18 +119,114 @@
       background: #f8f9fa;
       border-radius: 6px;
       overflow-y: auto;
-      font-family: 'SF Mono', Monaco, monospace;
-      font-size: 12px;
-      white-space: pre-wrap;
-      word-break: break-word;
       flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
     .output:empty {
       display: none;
     }
-    .output.error {
+    .chat-message {
+      display: flex;
+    }
+    .chat-message.user {
+      justify-content: flex-end;
+    }
+    .chat-message.assistant,
+    .chat-message.system {
+      justify-content: flex-start;
+    }
+    .chat-bubble {
+      max-width: 90%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.35;
+    }
+    .chat-message.user .chat-bubble {
+      background: #007bff;
+      color: #fff;
+    }
+    .chat-message.assistant .chat-bubble {
+      background: #e9ecef;
+      color: #212529;
+    }
+    .chat-message.system .chat-bubble {
+      background: #fff3cd;
+      color: #856404;
+      font-size: 12px;
+    }
+    .chat-message.system.error .chat-bubble {
       background: #f8d7da;
       color: #721c24;
+    }
+    .tools-bubble {
+      background: #eef6ff;
+      border: 1px solid #d5e8ff;
+      color: #1a3a5c;
+      min-width: 250px;
+    }
+    .tools-title {
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .tools-server {
+      border-top: 1px solid #d5e8ff;
+      padding-top: 10px;
+      margin-top: 10px;
+    }
+    .tools-server:first-of-type {
+      border-top: none;
+      padding-top: 0;
+      margin-top: 0;
+    }
+    .tools-server-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .tools-server-name {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #355a7e;
+    }
+    .tools-server-count {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #dbeeff;
+      color: #234b71;
+      font-weight: 600;
+    }
+    .tools-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .tool-item {
+      background: #fff;
+      border: 1px solid #d8e7f6;
+      border-radius: 8px;
+      padding: 7px 8px;
+    }
+    .tool-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: #0f2f4d;
+      margin-bottom: 2px;
+    }
+    .tool-description {
+      font-size: 12px;
+      font-weight: 500;
+      color: #163553;
+      line-height: 1.35;
     }
   </style>
 </head>
@@ -146,15 +240,14 @@
 
   <div class="actions">
     <button id="connect" class="btn-primary">Connect</button>
-    <button id="ping" class="btn-secondary" disabled>Ping</button>
   </div>
+
+  <div id="output" class="output"></div>
 
   <div class="message-input">
     <textarea id="message" placeholder="Type a message to send to the agent..." disabled></textarea>
     <button id="send" class="btn-primary" disabled>Send Message</button>
   </div>
-
-  <div id="output" class="output"></div>
 
   <script src="popup.js"></script>
 </body>

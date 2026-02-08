@@ -5,18 +5,6 @@
   <title>Browser AI</title>
   <style>
     body { font-family: system-ui; padding: 20px; }
-    #output {
-      background: #1e1e1e;
-      color: #fff;
-      padding: 15px;
-      height: 400px;
-      overflow-y: auto;
-      font-family: monospace;
-      white-space: pre-wrap;
-      margin: 10px 0;
-    }
-    #input-area { display: flex; gap: 10px; }
-    #message { flex: 1; padding: 10px; font-size: 16px; }
     button { padding: 10px 20px; font-size: 16px; cursor: pointer; }
 
     /* Permission dialog */
@@ -53,12 +41,6 @@
 </head>
 <body>
   <h1>Browser AI</h1>
-  <button id="start-agent">Start Agent</button>
-  <div id="output"></div>
-  <div id="input-area" style="display: none;">
-    <input type="text" id="message" placeholder="Type your message...">
-    <button id="send">Send</button>
-  </div>
 
   <!-- Permission Dialog -->
   <div id="permission-dialog">
@@ -78,20 +60,7 @@
   <script>
     const { ipcRenderer } = require('electron')
 
-    const output = document.getElementById('output')
-    const inputArea = document.getElementById('input-area')
-    const messageInput = document.getElementById('message')
     const permissionDialog = document.getElementById('permission-dialog')
-
-    function log(text) {
-      output.textContent += text
-      output.scrollTop = output.scrollHeight
-    }
-
-    // Receive output from main process
-    ipcRenderer.on('agent-output', (_event, text) => {
-      log(text)
-    })
 
     // Handle geolocation requests from main process
     ipcRenderer.on('get-location', async (event) => {
@@ -133,26 +102,11 @@
       ipcRenderer.send('tool-permission-result', { allowed: false })
     })
 
-    document.getElementById('start-agent').addEventListener('click', async () => {
-      document.getElementById('start-agent').disabled = true
-      log('Starting agent...\n')
+    async function initializeAgent() {
       await ipcRenderer.invoke('start-agent')
-      inputArea.style.display = 'flex'
-      messageInput.focus()
-    })
+    }
 
-    document.getElementById('send').addEventListener('click', async () => {
-      const msg = messageInput.value.trim()
-      if (msg) {
-        log(`You: ${msg}\n`)
-        await ipcRenderer.invoke('send-message', msg)
-        messageInput.value = ''
-      }
-    })
-
-    messageInput.addEventListener('keypress', (e) => {
-      if (e.key === 'Enter') document.getElementById('send').click()
-    })
+    initializeAgent()
   </script>
 </body>
 </html>
